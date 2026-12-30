@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Geode Anemometer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas" aria-label="Geode Anemometer game canvas"></canvas>
+
+    <header id="hud" class="hidden" aria-live="polite">
+      <div class="hud-pill">
+        <span class="label">Score</span>
+        <span id="score-val" class="value">0</span>
+      </div>
+      <div class="hud-pill">
+        <span class="label">Harmony</span>
+        <span id="harmony-val" class="value">0%</span>
+      </div>
+      <div class="hud-pill">
+        <span class="label">Balance</span>
+        <span id="balance-val" class="value">50 / 50</span>
+      </div>
+      <div class="hud-pill integrity-pill">
+        <span class="label">Integrity</span>
+        <span id="integrity-val" class="value">◆ ◆ ◆</span>
+      </div>
+      <button id="restart-hud-btn" class="ghost-btn" type="button" title="Restart">Restart</button>
+    </header>
+
+    <section id="title-overlay" class="overlay">
+      <div class="panel">
+        <div class="eyebrow">Crystalline Geode Hollows</div>
+        <h1>Geode Anemometer</h1>
+        <p class="subtitle">
+          Angle the four quartz-facet cup rotors to equalize wind-speed gauges across every tower.
+          Balance supply throughput between the Amber and Cyan output chutes, and steer rotors clear of resonant crystal shards.
+        </p>
+        <div class="controls-grid">
+          <div><kbd>Click</kbd> / <kbd>1–4</kbd> Select tower</div>
+          <div><kbd>Drag</kbd> / <kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> Angle rotor</div>
+          <div><kbd>Space</kbd> or <kbd>Valve</kbd> Shift chute split</div>
+          <div><kbd>Click Shard</kbd> Dampen pulse</div>
+        </div>
+        <button id="start-btn" class="primary-btn" type="button">Start</button>
+        <div id="best-banner" class="best-line">Best Score: 0</div>
+      </div>
+    </section>
+
+    <section id="gameover-overlay" class="overlay hidden">
+      <div class="panel">
+        <div class="eyebrow">Hollow Fractured</div>
+        <h2>Run Complete</h2>
+        <div class="stats-row">
+          <div class="stat">
+            <span class="label">Score</span>
+            <span id="final-score" class="value">0</span>
+          </div>
+          <div class="stat">
+            <span class="label">Best</span>
+            <span id="final-best" class="value">0</span>
+          </div>
+          <div class="stat">
+            <span class="label">Time</span>
+            <span id="final-time" class="value">0s</span>
+          </div>
+        </div>
+        <button id="retry-btn" class="primary-btn" type="button">Play Again</button>
+      </div>
+    </section>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
