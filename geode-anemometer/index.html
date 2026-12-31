@@ -53,8 +53,9 @@
 
         <section id="gameover-overlay" class="overlay hidden">
           <div class="panel">
-            <div class="eyebrow">Hollow Fractured</div>
-            <h2>Run Complete</h2>
+            <div id="outcome-eyebrow" class="eyebrow">Level 1 Complete</div>
+            <h2 id="outcome-title">Gauges Equalized</h2>
+            <p id="outcome-reason" class="subtitle">Both anemometer gauges synced while keeping all towers spinning.</p>
             <div class="stats-row">
               <div class="stat">
                 <span class="label">Score</span>
@@ -66,10 +67,10 @@
               </div>
               <div class="stat">
                 <span class="label">Time</span>
-                <span id="final-time" class="value">0s</span>
+                <span id="final-time" class="value">0.0s</span>
               </div>
             </div>
-            <button id="retry-btn" class="primary-btn" type="button">Retry</button>
+            <button id="retry-btn" class="primary-btn" type="button">Retry (R)</button>
           </div>
         </section>
       </div>

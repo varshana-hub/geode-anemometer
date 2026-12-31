@@ -22,6 +22,9 @@
   const finalScoreEl = document.getElementById('final-score');
   const finalBestEl = document.getElementById('final-best');
   const finalTimeEl = document.getElementById('final-time');
+  const outcomeEyebrowEl = document.getElementById('outcome-eyebrow');
+  const outcomeTitleEl = document.getElementById('outcome-title');
+  const outcomeReasonEl = document.getElementById('outcome-reason');
 
   const startBtn = document.getElementById('start-btn');
   const retryBtn = document.getElementById('retry-btn');
@@ -293,17 +296,25 @@
     syncHud();
   }
 
-  function endGame() {
-    state.mode = 'gameover';
+  function showOutcome(mode, eyebrow, title, reason) {
+    state.mode = mode;
+    clearHeldInput();
     if (state.score > state.best) {
       state.best = Math.floor(state.score);
       localStorage.setItem(BEST_KEY, String(state.best));
     }
+    if (outcomeEyebrowEl) outcomeEyebrowEl.textContent = eyebrow;
+    if (outcomeTitleEl) outcomeTitleEl.textContent = title;
+    if (outcomeReasonEl) outcomeReasonEl.textContent = reason;
     finalScoreEl.textContent = String(Math.floor(state.score));
     finalBestEl.textContent = String(state.best);
-    finalTimeEl.textContent = `${Math.floor(state.elapsed)}s`;
+    finalTimeEl.textContent = `${state.elapsed.toFixed(1)}s`;
     bestBanner.textContent = `Best Score: ${state.best}`;
     gameoverOverlay.classList.remove('hidden');
+  }
+
+  function endGame() {
+    showOutcome('gameover', 'Hollow Fractured', 'Run Failed', 'Hollow integrity depleted before the gauges were equalized.');
   }
 
   function syncHud() {
@@ -503,7 +514,7 @@
       spawnBurst(LOGICAL_W * 0.5, 268, '#57e6ff', 18);
     }
 
-    // Exact state check for objective advancement + one-time credit guard + HUD freeze
+    // Exact state check for objective advancement + one-time credit guard + HUD freeze + win
     const chutesBalanced = state.chuteAPos.state === 'completed' && state.chuteBPos.state === 'completed';
     if (state.level1Cleared && chutesBalanced && !state.level1Credited) {
       state.level1Credited = true;
@@ -513,6 +524,14 @@
       state.frozenTime = state.elapsed;
       state.frozenSplit = state.valveSplit;
       spawnBurst(LOGICAL_W * 0.5, 268, '#52f2b0', 26);
+      syncHud();
+      showOutcome(
+        'won',
+        'Level 1 Complete',
+        'Gauges Equalized',
+        `Both towers stayed spinning and matched within Δ${Math.round(state.spread)}% with balanced chutes.`
+      );
+      return;
     }
 
     // Keep chutes gently balanced and non-lethal in the introductory layout
@@ -1102,6 +1121,11 @@
       e.preventDefault();
     }
     state.keys.add(e.code);
+
+    if (e.code === 'KeyR') {
+      startGame();
+      return;
+    }
 
     if (state.mode !== 'playing') {
       if (e.code === 'Enter' || e.code === 'Space') startGame();
