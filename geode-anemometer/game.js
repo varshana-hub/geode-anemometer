@@ -27,6 +27,35 @@
   const restartHudBtn = document.getElementById('restart-hud-btn');
 
   const BEST_KEY = 'geode_anemometer_best_v1';
+  const RESIST_STEP = 0.1;
+  const RESIST_MIN = 0.2;
+  const RESIST_MAX = 1.0;
+
+  // Shared action mapped to both keyboard (W/S, ↑/↓) and pointer (+/- buttons)
+  function adjustTowerResistance(towerId, delta) {
+    const t = state.towers[towerId];
+    if (!t) return;
+    const next = Math.round(clamp(t.resistance + delta, RESIST_MIN, RESIST_MAX) * 100) / 100;
+    if (next !== t.resistance) {
+      t.resistance = next;
+      state.selectedTower = t.id;
+      spawnBurst(t.x, t.y + t.radius + 44, delta > 0 ? '#ffbe5c' : '#57e6ff', 6);
+    }
+  }
+
+  function clearHeldInput() {
+    state.keys.clear();
+    state.draggingTower = -1;
+    state.draggingValve = false;
+  }
+
+  function getResistanceButtons(t) {
+    const by = t.y + t.radius + 44;
+    return {
+      minus: { x: t.x - 42, y: by, r: 10 },
+      plus: { x: t.x + 42, y: by, r: 10 }
+    };
+  }
 
   const state = {
     mode: 'title', // 'title' | 'playing' | 'gameover'
@@ -177,12 +206,14 @@
       rotorAngle: c.rotorAngle,
       spinAngle: c.spinAngle,
       gauge: c.gauge,
+      resistance: 0.6,
       stun: 0,
       hitFlash: 0,
       reset: {
         rotorAngle: c.rotorAngle,
         spinAngle: c.spinAngle,
         gauge: c.gauge,
+        resistance: 0.6,
         stun: 0,
         hitFlash: 0
       }
@@ -218,6 +249,7 @@
         t.rotorAngle = t.reset.rotorAngle;
         t.spinAngle = t.reset.spinAngle;
         t.gauge = t.reset.gauge;
+        t.resistance = t.reset.resistance;
         t.stun = t.reset.stun;
         t.hitFlash = t.reset.hitFlash;
         t.state = t.id === state.selectedTower ? 'selected' : 'idle';
@@ -398,7 +430,9 @@
 
       const align = Math.cos(angleDiff(t.rotorAngle, state.windAngle));
       const capture = Math.max(0.08, (align + 1) * 0.5);
-      const targetGauge = clamp(capture * 92 * state.windSpeed, 4, 100);
+      // Higher vane resistance dampens wind capture & spin speed
+      const resistFactor = 1.4 - t.resistance; // 0.4..1.2
+      const targetGauge = clamp(capture * 92 * state.windSpeed * resistFactor, 4, 100);
 
       t.gauge = t.stun > 0 ? lerp(t.gauge, 10, dt * 2.2) : lerp(t.gauge, targetGauge, dt * 1.45);
       t.spinAngle += (0.5 + (t.gauge / 100) * 8.5) * dt;
@@ -803,6 +837,26 @@
     ctx.textAlign = 'center';
     ctx.fillText(`Tower ${t.label} (${Math.round(t.gauge)}%)`, 0, t.radius + 25);
 
+    // Per-tower vane resistance control: [-]  R: 60%  [+]
+    const ry = t.radius + 44;
+    ctx.font = '600 10.5px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = '#ffd289';
+    ctx.fillText(`R: ${Math.round(t.resistance * 100)}%`, 0, ry + 3.5);
+
+    for (const [bx, sym] of [[-42, '−'], [42, '+']]) {
+      ctx.fillStyle = 'rgba(20, 14, 42, 0.92)';
+      ctx.strokeStyle = isSelected ? '#57e6ff' : 'rgba(168, 130, 255, 0.6)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(bx, ry, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#f3eeff';
+      ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(sym, bx, ry + 4);
+    }
+
     ctx.restore();
   }
 
@@ -953,6 +1007,15 @@
     }
 
     for (const t of state.towers) {
+      const btns = getResistanceButtons(t);
+      if (Math.hypot(p.x - btns.minus.x, p.y - btns.minus.y) <= btns.minus.r + 4) {
+        adjustTowerResistance(t.id, -RESIST_STEP);
+        return;
+      }
+      if (Math.hypot(p.x - btns.plus.x, p.y - btns.plus.y) <= btns.plus.r + 4) {
+        adjustTowerResistance(t.id, RESIST_STEP);
+        return;
+      }
       if (Math.hypot(p.x - t.x, p.y - t.y) <= t.radius + 20) {
         state.selectedTower = t.id;
         state.draggingTower = t.id;
@@ -968,7 +1031,7 @@
   });
 
   window.addEventListener('keydown', (e) => {
-    if (['ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) {
       e.preventDefault();
     }
     state.keys.add(e.code);
@@ -980,8 +1043,12 @@
 
     if (e.code === 'Digit1') state.selectedTower = 0;
     if (e.code === 'Digit2') state.selectedTower = 1;
-    if (e.code === 'Digit3') state.selectedTower = 2;
-    if (e.code === 'Digit4') state.selectedTower = 3;
+    if (!e.repeat && (e.code === 'ArrowUp' || e.code === 'KeyW')) {
+      adjustTowerResistance(state.selectedTower, RESIST_STEP);
+    }
+    if (!e.repeat && (e.code === 'ArrowDown' || e.code === 'KeyS')) {
+      adjustTowerResistance(state.selectedTower, -RESIST_STEP);
+    }
     if (e.code === 'Space') {
       state.valveSplit = state.chuteA <= state.chuteB ? 0.25 : 0.75;
     }
@@ -990,6 +1057,8 @@
   window.addEventListener('keyup', (e) => {
     state.keys.delete(e.code);
   });
+
+  window.addEventListener('blur', clearHeldInput);
 
   window.addEventListener('resize', fitCanvasToWindow);
   startBtn.addEventListener('click', startGame);
