@@ -31,6 +31,13 @@
   const retryBtn = document.getElementById('retry-btn');
   const restartHudBtn = document.getElementById('restart-hud-btn');
 
+  // Stored separately so Level 1 rules remain completely untouched
+  const LEVEL2_CONSTRAINTS = {
+    shardsActive: true,
+    chuteLethal: true,
+    maxResistanceSpread: 0.3
+  };
+
   // Separate Level 1 (intro two-node) and Level 2 (high-pressure 4-tower finale) configs
   const LEVEL_CONFIGS = {
     1: {
@@ -505,8 +512,21 @@
     state.slowestGauge = minG;
     state.spread = Math.max(0, maxG - minG);
     state.allSpinning = state.towers.every((t) => t.gauge > 8);
-    state.harmonyRatio = state.allSpinning ? clamp(1 - state.spread / 52, 0, 1) : 0;
-    state.level1Cleared = state.allSpinning && state.spread <= 10;
+
+    // Separate Level 2 constraint check: vane resistance spread must stay <= 30%
+    let rMin = 1;
+    let rMax = 0;
+    for (const t of state.towers) {
+      rMin = Math.min(rMin, t.resistance);
+      rMax = Math.max(rMax, t.resistance);
+    }
+    state.resistanceSpread = Math.round((rMax - rMin) * 100);
+    state.level2ConstraintOk = state.level !== 2 || (rMax - rMin) <= LEVEL2_CONSTRAINTS.maxResistanceSpread + 0.001;
+
+    state.harmonyRatio = state.allSpinning && state.level2ConstraintOk
+      ? clamp(1 - state.spread / 52, 0, 1)
+      : 0;
+    state.level1Cleared = state.allSpinning && state.spread <= 10 && state.level2ConstraintOk;
 
     // Update explicit interactive object states: 'idle' | 'selected' | 'completed'
     for (const t of state.towers) {
@@ -1061,6 +1081,10 @@
       ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
       ctx.fillStyle = '#ff5d8f';
       ctx.fillText('Keep all towers spinning (>8%)', LOGICAL_W * 0.5, 152);
+    } else if (state.level === 2 && !state.level2ConstraintOk) {
+      ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = '#ffbe5c';
+      ctx.fillText(`Balance vane resistance (ΔR ${state.resistanceSpread}% > 30%)`, LOGICAL_W * 0.5, 152);
     }
     ctx.restore();
 
