@@ -60,9 +60,9 @@
     windLines: [],
     geodeWalls: [],
     motes: [],
-    valvePos: { x: 480, y: 428, r: 26 },
-    chuteAPos: { x: 112, y: 472, w: 220, h: 22 },
-    chuteBPos: { x: 628, y: 472, w: 220, h: 22 }
+    valvePos: { x: 480, y: 424, r: 26, shape: 'dial', state: 'idle', reset: { split: 0.5 } },
+    chuteAPos: { x: 108, y: 470, w: 224, h: 22, shape: 'chute-bar', state: 'idle', reset: { value: 50 } },
+    chuteBPos: { x: 628, y: 470, w: 224, h: 22, shape: 'chute-bar', state: 'idle', reset: { value: 50 } }
   };
 
   function clamp(v, min, max) {
@@ -160,27 +160,37 @@
 
   function layoutEntities() {
     // Single-screen introductory two-node anemometer layout
-    const coords = [
-      { x: 290, y: 268, label: 'I' },
-      { x: 670, y: 268, label: 'II' }
+    // Every interactive part carries position, shape, state, and reset values.
+    const specs = [
+      { x: 290, y: 268, label: 'I', rotorAngle: -1.15, gauge: 22, spinAngle: 0 },
+      { x: 670, y: 268, label: 'II', rotorAngle: 0.22, gauge: 76, spinAngle: 0.8 }
     ];
 
-    state.towers = coords.map((c, idx) => ({
+    state.towers = specs.map((c, idx) => ({
       id: idx,
       label: c.label,
       x: c.x,
       y: c.y,
-      rotorAngle: idx === 0 ? -1.15 : 0.22,
-      spinAngle: Math.random() * Math.PI * 2,
-      gauge: idx === 0 ? 22 : 76,
+      radius: 38,
+      shape: 'hex-rotor',
+      state: idx === 0 ? 'selected' : 'idle', // 'idle' | 'selected' | 'completed'
+      rotorAngle: c.rotorAngle,
+      spinAngle: c.spinAngle,
+      gauge: c.gauge,
       stun: 0,
       hitFlash: 0,
-      radius: 38
+      reset: {
+        rotorAngle: c.rotorAngle,
+        spinAngle: c.spinAngle,
+        gauge: c.gauge,
+        stun: 0,
+        hitFlash: 0
+      }
     }));
 
-    state.valvePos = { x: 480, y: 424, r: 26 };
-    state.chuteAPos = { x: 108, y: 470, w: 224, h: 22 };
-    state.chuteBPos = { x: 628, y: 470, w: 224, h: 22 };
+    state.valvePos = { x: 480, y: 424, r: 26, shape: 'dial', state: 'idle', reset: { split: 0.5 } };
+    state.chuteAPos = { x: 108, y: 470, w: 224, h: 22, shape: 'chute-bar', state: 'idle', reset: { value: 50 } };
+    state.chuteBPos = { x: 628, y: 470, w: 224, h: 22, shape: 'chute-bar', state: 'idle', reset: { value: 50 } };
   }
 
   function resetGame() {
@@ -192,9 +202,6 @@
     state.windSpeed = 1.0;
     state.windShiftTimer = 5.5;
     state.selectedTower = 0;
-    state.valveSplit = 0.5;
-    state.chuteA = 50;
-    state.chuteB = 50;
     state.harmonyRatio = 0;
     state.shake = 0;
     state.flash = 0;
@@ -203,7 +210,26 @@
     state.shardsActive = false;
     state.shards = [];
     state.particles = [];
-    layoutEntities();
+
+    if (state.towers.length === 0) {
+      layoutEntities();
+    } else {
+      for (const t of state.towers) {
+        t.rotorAngle = t.reset.rotorAngle;
+        t.spinAngle = t.reset.spinAngle;
+        t.gauge = t.reset.gauge;
+        t.stun = t.reset.stun;
+        t.hitFlash = t.reset.hitFlash;
+        t.state = t.id === state.selectedTower ? 'selected' : 'idle';
+      }
+    }
+
+    state.valveSplit = state.valvePos.reset.split;
+    state.valvePos.state = 'idle';
+    state.chuteA = state.chuteAPos.reset.value;
+    state.chuteAPos.state = 'idle';
+    state.chuteB = state.chuteBPos.reset.value;
+    state.chuteBPos.state = 'idle';
   }
 
   function startGame() {
@@ -382,6 +408,24 @@
     }
 
     state.harmonyRatio = clamp(1 - (maxG - minG) / 52, 0, 1);
+
+    // Update explicit interactive object states: 'idle' | 'selected' | 'completed'
+    for (const t of state.towers) {
+      if (state.harmonyRatio >= 0.8) {
+        t.state = 'completed';
+      } else if (t.id === state.selectedTower) {
+        t.state = 'selected';
+      } else {
+        t.state = 'idle';
+      }
+    }
+    state.valvePos.state = state.draggingValve
+      ? 'selected'
+      : Math.abs(state.chuteA - state.chuteB) <= 10
+        ? 'completed'
+        : 'idle';
+    state.chuteAPos.state = Math.abs(state.chuteA - 50) <= 10 ? 'completed' : 'idle';
+    state.chuteBPos.state = Math.abs(state.chuteB - 50) <= 10 ? 'completed' : 'idle';
 
     // Mark the first-interaction hint done once the gauges are equalized (harmony >= 80%)
     if (!state.introHintDone && state.harmonyRatio >= 0.8) {
@@ -595,10 +639,11 @@
   }
 
   function drawChuteBar(rect, value, color, label) {
+    const isCompleted = rect.state === 'completed';
     ctx.save();
     ctx.fillStyle = 'rgba(15, 10, 30, 0.86)';
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = isCompleted ? '#52f2b0' : 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = isCompleted ? 2.2 : 1.5;
     ctx.beginPath();
     ctx.roundRect(rect.x, rect.y, rect.w, rect.h, 8);
     ctx.fill();
@@ -627,11 +672,13 @@
 
   function drawValve() {
     const v = state.valvePos;
+    const isSelected = v.state === 'selected';
+    const isCompleted = v.state === 'completed';
     ctx.save();
     ctx.translate(v.x, v.y);
     ctx.fillStyle = 'rgba(20, 14, 42, 0.92)';
-    ctx.strokeStyle = '#a875ff';
-    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = isCompleted ? '#52f2b0' : isSelected ? '#57e6ff' : '#a875ff';
+    ctx.lineWidth = isSelected || isCompleted ? 3 : 2.2;
     ctx.beginPath();
     ctx.arc(0, 0, v.r, 0, Math.PI * 2);
     ctx.fill();
@@ -658,12 +705,19 @@
   }
 
   function drawTower(t) {
-    const isSelected = state.mode === 'playing' && t.id === state.selectedTower;
+    const isSelected = state.mode === 'playing' && t.state === 'selected';
+    const isCompleted = state.mode === 'playing' && t.state === 'completed';
     ctx.save();
     ctx.translate(t.x, t.y);
 
-    if (isSelected) {
-      ctx.strokeStyle = 'rgba(87, 230, 255, 0.78)';
+    if (isCompleted) {
+      ctx.strokeStyle = 'rgba(82, 242, 176, 0.85)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, t.radius + 14, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (isSelected) {
+      ctx.strokeStyle = 'rgba(87, 230, 255, 0.82)';
       ctx.lineWidth = 2.2;
       ctx.setLineDash([6, 4]);
       ctx.beginPath();
@@ -672,8 +726,8 @@
       ctx.setLineDash([]);
     }
 
-    ctx.fillStyle = t.hitFlash > 0 ? 'rgba(255, 93, 143, 0.5)' : 'rgba(38, 25, 74, 0.9)';
-    ctx.strokeStyle = t.stun > 0 ? '#ff5d8f' : isSelected ? '#57e6ff' : 'rgba(168, 130, 255, 0.65)';
+    ctx.fillStyle = t.hitFlash > 0 ? 'rgba(255, 93, 143, 0.5)' : isCompleted ? 'rgba(22, 56, 54, 0.92)' : 'rgba(38, 25, 74, 0.9)';
+    ctx.strokeStyle = t.stun > 0 ? '#ff5d8f' : isCompleted ? '#52f2b0' : isSelected ? '#57e6ff' : 'rgba(168, 130, 255, 0.65)';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
     for (let i = 0; i < 6; i++) {
