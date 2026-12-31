@@ -80,6 +80,7 @@
     slowestGauge: 22,
     allSpinning: true,
     level1Cleared: false,
+    level1Credited: false,
     shake: 0,
     flash: 0,
     shardSpawnTimer: 3.0,
@@ -244,6 +245,7 @@
     state.slowestGauge = 22;
     state.allSpinning = true;
     state.level1Cleared = false;
+    state.level1Credited = false;
     state.shake = 0;
     state.flash = 0;
     state.shardSpawnTimer = 3.0;
@@ -481,6 +483,14 @@
     if (!state.introHintDone && state.harmonyRatio >= 0.8) {
       state.introHintDone = true;
       spawnBurst(LOGICAL_W * 0.5, 268, '#57e6ff', 18);
+    }
+
+    // Exact state check for objective advancement + one-time credit guard
+    const chutesBalanced = state.chuteAPos.state === 'completed' && state.chuteBPos.state === 'completed';
+    if (state.level1Cleared && chutesBalanced && !state.level1Credited) {
+      state.level1Credited = true;
+      state.score += 250;
+      spawnBurst(LOGICAL_W * 0.5, 268, '#52f2b0', 26);
     }
 
     // Keep chutes gently balanced and non-lethal in the introductory layout
@@ -1034,22 +1044,24 @@
       }
     }
 
-    if (Math.hypot(p.x - state.valvePos.x, p.y - state.valvePos.y) <= state.valvePos.r + 14) {
+    // Exact sprite-bounds contact checks in 960x540 canvas coordinates
+    if (Math.hypot(p.x - state.valvePos.x, p.y - state.valvePos.y) <= state.valvePos.r) {
       state.draggingValve = true;
+      state.valvePos.state = 'selected';
       return;
     }
 
     for (const t of state.towers) {
       const btns = getResistanceButtons(t);
-      if (Math.hypot(p.x - btns.minus.x, p.y - btns.minus.y) <= btns.minus.r + 4) {
+      if (Math.hypot(p.x - btns.minus.x, p.y - btns.minus.y) <= btns.minus.r) {
         adjustTowerResistance(t.id, -RESIST_STEP);
         return;
       }
-      if (Math.hypot(p.x - btns.plus.x, p.y - btns.plus.y) <= btns.plus.r + 4) {
+      if (Math.hypot(p.x - btns.plus.x, p.y - btns.plus.y) <= btns.plus.r) {
         adjustTowerResistance(t.id, RESIST_STEP);
         return;
       }
-      if (Math.hypot(p.x - t.x, p.y - t.y) <= t.radius + 20) {
+      if (Math.hypot(p.x - t.x, p.y - t.y) <= t.radius) {
         state.selectedTower = t.id;
         state.draggingTower = t.id;
         t.rotorAngle = Math.atan2(p.y - t.y, p.x - t.x);
