@@ -29,7 +29,83 @@
   const startBtn = document.getElementById('start-btn');
   const nextLevelBtn = document.getElementById('next-level-btn');
   const retryBtn = document.getElementById('retry-btn');
+  const muteBtn = document.getElementById('mute-btn');
   const restartHudBtn = document.getElementById('restart-hud-btn');
+
+  // Lightweight original Web Audio synthesizer (unlocked on first user gesture)
+  let audioCtx = null;
+  let audioMuted = false;
+
+  function ensureAudio() {
+    if (audioMuted) return null;
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function playCue(type, delta = 0) {
+    if (audioMuted) return;
+    const ac = ensureAudio();
+    if (!ac) return;
+    const now = ac.currentTime;
+
+    if (type === 'action') {
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = 'triangle';
+      const f0 = delta > 0 ? 440 : 520;
+      const f1 = delta > 0 ? 350 : 680;
+      osc.frequency.setValueAtTime(f0, now);
+      osc.frequency.exponentialRampToValueAtTime(f1, now + 0.085);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    } else if (type === 'warning') {
+      [0, 0.11].forEach((offset) => {
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(220, now + offset);
+        gain.gain.setValueAtTime(0.045, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.09);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.095);
+      });
+    } else if (type === 'complete') {
+      [523.25, 659.25, 783.99].forEach((freq, i) => {
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = 'triangle';
+        const t0 = now + i * 0.09;
+        osc.frequency.setValueAtTime(freq, t0);
+        gain.gain.setValueAtTime(0.085, t0);
+        gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.24);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.26);
+      });
+    }
+  }
+
+  function toggleMute() {
+    audioMuted = !audioMuted;
+    if (muteBtn) {
+      muteBtn.textContent = audioMuted ? 'Muted' : 'Sound: On';
+      muteBtn.setAttribute('aria-pressed', String(audioMuted));
+    }
+  }
 
   // Stored separately so Level 1 rules remain completely untouched
   const LEVEL2_CONSTRAINTS = {
@@ -90,10 +166,12 @@
       t.resistPulse = 1.0;
       t.lastResistDelta = delta;
       state.selectedTower = t.id;
+      playCue('action', delta);
       spawnBurst(t.x, t.y + t.radius + 44, delta > 0 ? '#ffbe5c' : '#57e6ff', prefersReducedMotion ? 0 : 6);
     } else {
       // Distinct invalid-action cue when already at min (20%) or max (100%) resistance
       t.invalidCue = 1.0;
+      playCue('warning');
     }
   }
 
@@ -606,6 +684,7 @@
       state.frozenTime = state.elapsed;
       state.frozenSplit = state.valveSplit;
       spawnBurst(LOGICAL_W * 0.5, 268, '#52f2b0', 26);
+      playCue('complete');
       syncHud();
       if (state.level === 1 && nextLevelBtn) nextLevelBtn.classList.remove('hidden');
       showOutcome(
@@ -654,6 +733,7 @@
       if (state.surgePhase === 'recovery' && state.surgeTimer <= 0) {
         state.surgePhase = 'warning';
         state.surgeTimer = cfg.surgeWarningSec || 2.2;
+        playCue('warning');
       } else if (state.surgePhase === 'warning' && state.surgeTimer <= 0) {
         state.surgePhase = 'active';
         state.surgeTimer = cfg.surgeActiveSec || 3.0;
@@ -1318,6 +1398,10 @@
     }
     state.keys.add(e.code);
 
+    if (e.code === 'KeyM') {
+      toggleMute();
+      return;
+    }
     if (e.code === 'KeyR') {
       startGame(state.level);
       return;
@@ -1350,10 +1434,11 @@
   window.addEventListener('blur', clearHeldInput);
 
   window.addEventListener('resize', fitCanvasToWindow);
-  startBtn.addEventListener('click', () => startGame(1));
-  if (nextLevelBtn) nextLevelBtn.addEventListener('click', startNextLevel);
-  retryBtn.addEventListener('click', () => startGame(state.level));
-  restartHudBtn.addEventListener('click', () => startGame(state.level));
+  startBtn.addEventListener('click', () => { ensureAudio(); startGame(1); });
+  if (nextLevelBtn) nextLevelBtn.addEventListener('click', () => { ensureAudio(); startNextLevel(); });
+  if (muteBtn) muteBtn.addEventListener('click', toggleMute);
+  retryBtn.addEventListener('click', () => { ensureAudio(); startGame(state.level); });
+  restartHudBtn.addEventListener('click', () => { ensureAudio(); startGame(state.level); });
 
   bestBanner.textContent = `Best Score: ${state.best}`;
   buildGeodeBackdrop();
