@@ -75,6 +75,11 @@
     chuteA: 50,
     chuteB: 50,
     harmonyRatio: 0,
+    spread: 54,
+    fastestGauge: 76,
+    slowestGauge: 22,
+    allSpinning: true,
+    level1Cleared: false,
     shake: 0,
     flash: 0,
     shardSpawnTimer: 3.0,
@@ -234,6 +239,11 @@
     state.windShiftTimer = 5.5;
     state.selectedTower = 0;
     state.harmonyRatio = 0;
+    state.spread = 54;
+    state.fastestGauge = 76;
+    state.slowestGauge = 22;
+    state.allSpinning = true;
+    state.level1Cleared = false;
     state.shake = 0;
     state.flash = 0;
     state.shardSpawnTimer = 3.0;
@@ -441,11 +451,17 @@
       totalGauge += t.gauge;
     }
 
-    state.harmonyRatio = clamp(1 - (maxG - minG) / 52, 0, 1);
+    // Level 1 mechanic: compare fastest vs slowest readings while keeping all towers spinning
+    state.fastestGauge = maxG;
+    state.slowestGauge = minG;
+    state.spread = Math.max(0, maxG - minG);
+    state.allSpinning = state.towers.every((t) => t.gauge > 8);
+    state.harmonyRatio = state.allSpinning ? clamp(1 - state.spread / 52, 0, 1) : 0;
+    state.level1Cleared = state.allSpinning && state.spread <= 10;
 
     // Update explicit interactive object states: 'idle' | 'selected' | 'completed'
     for (const t of state.towers) {
-      if (state.harmonyRatio >= 0.8) {
+      if (state.level1Cleared || state.harmonyRatio >= 0.8) {
         t.state = 'completed';
       } else if (t.id === state.selectedTower) {
         t.state = 'selected';
@@ -947,6 +963,23 @@
     drawShards();
     drawParticles();
     drawIntroHint();
+
+    // Live Level 1 comparison readout: fastest vs slowest & spinning constraint
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
+    const spreadColor = state.level1Cleared ? '#52f2b0' : state.allSpinning ? '#d7cbff' : '#ff5d8f';
+    ctx.fillStyle = spreadColor;
+    const statusText = state.level1Cleared
+      ? `SYNCED • Δ${Math.round(state.spread)}% (All Spinning)`
+      : `FAST ${Math.round(state.fastestGauge)}%  −  SLOW ${Math.round(state.slowestGauge)}%  =  Δ${Math.round(state.spread)}%`;
+    ctx.fillText(statusText, LOGICAL_W * 0.5, 134);
+    if (!state.allSpinning) {
+      ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = '#ff5d8f';
+      ctx.fillText('Keep all towers spinning (>8%)', LOGICAL_W * 0.5, 152);
+    }
+    ctx.restore();
 
     // Subtle status pill confirming later hazards are inactive in intro
     ctx.save();
