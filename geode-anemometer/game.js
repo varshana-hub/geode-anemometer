@@ -29,6 +29,7 @@
   const startBtn = document.getElementById('start-btn');
   const nextLevelBtn = document.getElementById('next-level-btn');
   const retryBtn = document.getElementById('retry-btn');
+  const playAgainBtn = document.getElementById('play-again-btn');
   const muteBtn = document.getElementById('mute-btn');
   const restartHudBtn = document.getElementById('restart-hud-btn');
 
@@ -417,6 +418,7 @@
     titleOverlay.classList.add('hidden');
     gameoverOverlay.classList.add('hidden');
     if (nextLevelBtn) nextLevelBtn.classList.add('hidden');
+    if (playAgainBtn) playAgainBtn.classList.add('hidden');
     syncHud();
   }
 
@@ -449,6 +451,7 @@
     state.frozenSplit = state.valveSplit;
     syncHud();
     if (nextLevelBtn) nextLevelBtn.classList.add('hidden');
+    if (playAgainBtn) playAgainBtn.classList.remove('hidden');
     showOutcome('gameover', 'Hollow Fractured', 'Run Failed', reason);
   }
 
@@ -687,6 +690,7 @@
       playCue('complete');
       syncHud();
       if (state.level === 1 && nextLevelBtn) nextLevelBtn.classList.remove('hidden');
+      if (playAgainBtn) playAgainBtn.classList.remove('hidden');
       showOutcome(
         'won',
         state.level === 1 ? 'Level 1 Complete' : 'Final Victory',
@@ -1436,6 +1440,7 @@
   window.addEventListener('resize', fitCanvasToWindow);
   startBtn.addEventListener('click', () => { ensureAudio(); startGame(1); });
   if (nextLevelBtn) nextLevelBtn.addEventListener('click', () => { ensureAudio(); startNextLevel(); });
+  if (playAgainBtn) playAgainBtn.addEventListener('click', () => { ensureAudio(); startGame(1); });
   if (muteBtn) muteBtn.addEventListener('click', toggleMute);
   retryBtn.addEventListener('click', () => { ensureAudio(); startGame(state.level); });
   restartHudBtn.addEventListener('click', () => { ensureAudio(); startGame(state.level); });
@@ -1444,5 +1449,11 @@
   buildGeodeBackdrop();
   layoutEntities();
   fitCanvasToWindow();
-  requestAnimationFrame(loop);
+
+  // Single-loop guard so repeated Start / Next / Retry / Play Again transitions never stack loops
+  let loopStarted = false;
+  if (!loopStarted) {
+    loopStarted = true;
+    requestAnimationFrame(loop);
+  }
 })();
