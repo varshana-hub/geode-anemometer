@@ -27,8 +27,35 @@
   const outcomeReasonEl = document.getElementById('outcome-reason');
 
   const startBtn = document.getElementById('start-btn');
+  const nextLevelBtn = document.getElementById('next-level-btn');
   const retryBtn = document.getElementById('retry-btn');
   const restartHudBtn = document.getElementById('restart-hud-btn');
+
+  // Separate Level 1 (intro two-node) and Level 2 (high-pressure 4-tower finale) configs
+  const LEVEL_CONFIGS = {
+    1: {
+      name: 'LEVEL 1 • INTRO',
+      badge: 'INTRO • RESONANT SHARDS INACTIVE',
+      shardsActive: false,
+      chuteLethal: false,
+      towers: [
+        { x: 290, y: 268, label: 'I', rotorAngle: -1.15, gauge: 22, spinAngle: 0, resistance: 0.6 },
+        { x: 670, y: 268, label: 'II', rotorAngle: 0.22, gauge: 76, spinAngle: 0.8, resistance: 0.6 }
+      ]
+    },
+    2: {
+      name: 'LEVEL 2 • FINALE',
+      badge: 'LEVEL 2 • HIGH-PRESSURE FINALE • SHARDS ACTIVE',
+      shardsActive: true,
+      chuteLethal: true,
+      towers: [
+        { x: 165, y: 185, label: 'I', rotorAngle: -0.95, gauge: 30, spinAngle: 0.1, resistance: 0.6 },
+        { x: 355, y: 305, label: 'II', rotorAngle: 0.35, gauge: 74, spinAngle: 0.7, resistance: 0.6 },
+        { x: 605, y: 305, label: 'III', rotorAngle: -0.6, gauge: 42, spinAngle: 1.3, resistance: 0.6 },
+        { x: 795, y: 185, label: 'IV', rotorAngle: 0.8, gauge: 68, spinAngle: 1.9, resistance: 0.6 }
+      ]
+    }
+  };
 
   const BEST_KEY = 'geode_anemometer_best_v1';
   const RESIST_STEP = 0.1;
@@ -62,7 +89,8 @@
   }
 
   const state = {
-    mode: 'title', // 'title' | 'playing' | 'gameover'
+    mode: 'title', // 'title' | 'playing' | 'won' | 'gameover'
+    level: 1,
     dpr: 1,
     time: 0,
     elapsed: 0,
@@ -202,32 +230,26 @@
   }
 
   function layoutEntities() {
-    // Single-screen introductory two-node anemometer layout
-    // Every interactive part carries position, shape, state, and reset values.
-    const specs = [
-      { x: 290, y: 268, label: 'I', rotorAngle: -1.15, gauge: 22, spinAngle: 0 },
-      { x: 670, y: 268, label: 'II', rotorAngle: 0.22, gauge: 76, spinAngle: 0.8 }
-    ];
-
-    state.towers = specs.map((c, idx) => ({
+    const cfg = LEVEL_CONFIGS[state.level] || LEVEL_CONFIGS[1];
+    state.towers = cfg.towers.map((c, idx) => ({
       id: idx,
       label: c.label,
       x: c.x,
       y: c.y,
-      radius: 38,
+      radius: state.level === 2 ? 32 : 38,
       shape: 'hex-rotor',
       state: idx === 0 ? 'selected' : 'idle', // 'idle' | 'selected' | 'completed'
       rotorAngle: c.rotorAngle,
       spinAngle: c.spinAngle,
       gauge: c.gauge,
-      resistance: 0.6,
+      resistance: c.resistance,
       stun: 0,
       hitFlash: 0,
       reset: {
         rotorAngle: c.rotorAngle,
         spinAngle: c.spinAngle,
         gauge: c.gauge,
-        resistance: 0.6,
+        resistance: c.resistance,
         stun: 0,
         hitFlash: 0
       }
@@ -238,14 +260,16 @@
     state.chuteBPos = { x: 628, y: 470, w: 224, h: 22, shape: 'chute-bar', state: 'idle', reset: { value: 50 } };
   }
 
-  function resetGame() {
+  function resetGame(level = state.level) {
+    const cfg = LEVEL_CONFIGS[level] || LEVEL_CONFIGS[1];
+    state.level = level;
     state.elapsed = 0;
     state.score = 0;
     state.integrity = state.maxIntegrity;
     state.windAngle = 0.22;
     state.windTargetAngle = 0.22;
-    state.windSpeed = 1.0;
-    state.windShiftTimer = 5.5;
+    state.windSpeed = state.level === 2 ? 1.15 : 1.0;
+    state.windShiftTimer = state.level === 2 ? 4.2 : 5.5;
     state.selectedTower = 0;
     state.harmonyRatio = 0;
     state.spread = 54;
@@ -260,25 +284,14 @@
     state.frozenSplit = 0.5;
     state.shake = 0;
     state.flash = 0;
-    state.shardSpawnTimer = 3.0;
-    state.introHintDone = false;
-    state.shardsActive = false;
+    state.shardSpawnTimer = 2.4;
+    state.introHintDone = state.level === 2;
+    state.shardsActive = cfg.shardsActive;
     state.shards = [];
     state.particles = [];
+    clearHeldInput();
 
-    if (state.towers.length === 0) {
-      layoutEntities();
-    } else {
-      for (const t of state.towers) {
-        t.rotorAngle = t.reset.rotorAngle;
-        t.spinAngle = t.reset.spinAngle;
-        t.gauge = t.reset.gauge;
-        t.resistance = t.reset.resistance;
-        t.stun = t.reset.stun;
-        t.hitFlash = t.reset.hitFlash;
-        t.state = t.id === state.selectedTower ? 'selected' : 'idle';
-      }
-    }
+    layoutEntities();
 
     state.valveSplit = state.valvePos.reset.split;
     state.valvePos.state = 'idle';
@@ -288,12 +301,17 @@
     state.chuteBPos.state = 'idle';
   }
 
-  function startGame() {
-    resetGame();
+  function startGame(level = 1) {
+    resetGame(level);
     state.mode = 'playing';
     titleOverlay.classList.add('hidden');
     gameoverOverlay.classList.add('hidden');
+    if (nextLevelBtn) nextLevelBtn.classList.add('hidden');
     syncHud();
+  }
+
+  function startNextLevel() {
+    startGame(2);
   }
 
   function showOutcome(mode, eyebrow, title, reason) {
@@ -525,22 +543,36 @@
       state.frozenSplit = state.valveSplit;
       spawnBurst(LOGICAL_W * 0.5, 268, '#52f2b0', 26);
       syncHud();
+      if (state.level === 1 && nextLevelBtn) nextLevelBtn.classList.remove('hidden');
       showOutcome(
         'won',
-        'Level 1 Complete',
-        'Gauges Equalized',
-        `Both towers stayed spinning and matched within Δ${Math.round(state.spread)}% with balanced chutes.`
+        state.level === 1 ? 'Level 1 Complete' : 'Level 2 Finale Cleared',
+        state.level === 1 ? 'Gauges Equalized' : 'Hollow Mastered',
+        `All ${state.towers.length} towers stayed spinning and matched within Δ${Math.round(state.spread)}% with balanced chutes.`
       );
       return;
     }
 
-    // Keep chutes gently balanced and non-lethal in the introductory layout
+    // Chutes respond faster and become lethal in Level 2
+    const cfg = LEVEL_CONFIGS[state.level] || LEVEL_CONFIGS[1];
     const avgSupply = (totalGauge / state.towers.length) / 100;
-    const baseDrain = 9.0;
-    const inflowTotal = avgSupply * 18.0;
+    const baseDrain = cfg.chuteLethal ? 11.2 : 9.0;
+    const inflowTotal = avgSupply * (cfg.chuteLethal ? 26.0 : 18.0);
+    const rate = cfg.chuteLethal ? 0.85 : 0.35;
 
-    state.chuteA = clamp(state.chuteA + (inflowTotal * (1 - state.valveSplit) - baseDrain) * dt * 0.35, 18, 82);
-    state.chuteB = clamp(state.chuteB + (inflowTotal * state.valveSplit - baseDrain) * dt * 0.35, 18, 82);
+    state.chuteA = clamp(state.chuteA + (inflowTotal * (1 - state.valveSplit) - baseDrain) * dt * rate, cfg.chuteLethal ? 0 : 18, cfg.chuteLethal ? 100 : 82);
+    state.chuteB = clamp(state.chuteB + (inflowTotal * state.valveSplit - baseDrain) * dt * rate, cfg.chuteLethal ? 0 : 18, cfg.chuteLethal ? 100 : 82);
+
+    if (cfg.chuteLethal) {
+      if (state.chuteA <= 0.1 || state.chuteA >= 99.9) {
+        damageHollow(state.chuteAPos.x + state.chuteAPos.w * 0.5, state.chuteAPos.y);
+        state.chuteA = 50;
+      }
+      if (state.chuteB <= 0.1 || state.chuteB >= 99.9) {
+        damageHollow(state.chuteBPos.x + state.chuteBPos.w * 0.5, state.chuteBPos.y);
+        state.chuteB = 50;
+      }
+    }
 
     const chuteBalance = 1 - Math.abs(state.chuteA - state.chuteB) / 100;
     state.score += dt * 10 * (1 + state.harmonyRatio * 2.2 + chuteBalance * 1.1);
@@ -1032,12 +1064,13 @@
     }
     ctx.restore();
 
-    // Subtle status pill confirming later hazards are inactive in intro
+    // Subtle status pill reflecting active level configuration
     ctx.save();
     ctx.font = '600 10.5px "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(184, 168, 222, 0.72)';
+    ctx.fillStyle = state.level === 2 ? 'rgba(255, 93, 143, 0.88)' : 'rgba(184, 168, 222, 0.72)';
     ctx.textAlign = 'right';
-    ctx.fillText('INTRO • RESONANT SHARDS INACTIVE', LOGICAL_W - 22, 24);
+    const lvlCfg = LEVEL_CONFIGS[state.level] || LEVEL_CONFIGS[1];
+    ctx.fillText(lvlCfg.badge, LOGICAL_W - 22, 24);
     ctx.restore();
 
     if (state.flash > 0) {
@@ -1123,17 +1156,19 @@
     state.keys.add(e.code);
 
     if (e.code === 'KeyR') {
-      startGame();
+      startGame(state.level);
       return;
     }
 
     if (state.mode !== 'playing') {
-      if (e.code === 'Enter' || e.code === 'Space') startGame();
+      if (e.code === 'Enter' || e.code === 'Space') startGame(state.level);
       return;
     }
 
     if (e.code === 'Digit1') state.selectedTower = 0;
-    if (e.code === 'Digit2') state.selectedTower = 1;
+    if (e.code === 'Digit2' && state.towers[1]) state.selectedTower = 1;
+    if (e.code === 'Digit3' && state.towers[2]) state.selectedTower = 2;
+    if (e.code === 'Digit4' && state.towers[3]) state.selectedTower = 3;
     if (!e.repeat && (e.code === 'ArrowUp' || e.code === 'KeyW')) {
       adjustTowerResistance(state.selectedTower, RESIST_STEP);
     }
@@ -1152,9 +1187,10 @@
   window.addEventListener('blur', clearHeldInput);
 
   window.addEventListener('resize', fitCanvasToWindow);
-  startBtn.addEventListener('click', startGame);
-  retryBtn.addEventListener('click', startGame);
-  restartHudBtn.addEventListener('click', startGame);
+  startBtn.addEventListener('click', () => startGame(1));
+  if (nextLevelBtn) nextLevelBtn.addEventListener('click', startNextLevel);
+  retryBtn.addEventListener('click', () => startGame(state.level));
+  restartHudBtn.addEventListener('click', () => startGame(state.level));
 
   bestBanner.textContent = `Best Score: ${state.best}`;
   buildGeodeBackdrop();
