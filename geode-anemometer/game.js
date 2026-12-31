@@ -11,6 +11,7 @@
 
   const scoreVal = document.getElementById('score-val');
   const harmonyVal = document.getElementById('harmony-val');
+  const timeVal = document.getElementById('time-val');
   const balanceVal = document.getElementById('balance-val');
   const integrityVal = document.getElementById('integrity-val');
   const pointerReadout = document.getElementById('pointer-readout');
@@ -81,6 +82,10 @@
     allSpinning: true,
     level1Cleared: false,
     level1Credited: false,
+    hudFrozen: false,
+    frozenScore: 0,
+    frozenTime: 0,
+    frozenSplit: 0.5,
     shake: 0,
     flash: 0,
     shardSpawnTimer: 3.0,
@@ -246,6 +251,10 @@
     state.allSpinning = true;
     state.level1Cleared = false;
     state.level1Credited = false;
+    state.hudFrozen = false;
+    state.frozenScore = 0;
+    state.frozenTime = 0;
+    state.frozenSplit = 0.5;
     state.shake = 0;
     state.flash = 0;
     state.shardSpawnTimer = 3.0;
@@ -298,10 +307,19 @@
   }
 
   function syncHud() {
-    scoreVal.textContent = String(Math.floor(state.score));
-    harmonyVal.textContent = `${Math.round(state.harmonyRatio * 100)}%`;
-    const pctB = Math.round(state.valveSplit * 100);
-    balanceVal.textContent = `${100 - pctB} / ${pctB}`;
+    if (state.hudFrozen) {
+      scoreVal.textContent = String(Math.floor(state.frozenScore));
+      harmonyVal.textContent = '100% ✓';
+      if (timeVal) timeVal.textContent = `${state.frozenTime.toFixed(1)}s`;
+      const pctB = Math.round(state.frozenSplit * 100);
+      balanceVal.textContent = `${100 - pctB} / ${pctB}`;
+    } else {
+      scoreVal.textContent = String(Math.floor(state.score));
+      harmonyVal.textContent = `${Math.round(state.harmonyRatio * 100)}%`;
+      if (timeVal) timeVal.textContent = `${state.elapsed.toFixed(1)}s`;
+      const pctB = Math.round(state.valveSplit * 100);
+      balanceVal.textContent = `${100 - pctB} / ${pctB}`;
+    }
     integrityVal.textContent = '◆ '.repeat(Math.max(0, state.integrity)) + '◇ '.repeat(Math.max(0, state.maxIntegrity - state.integrity));
   }
 
@@ -485,11 +503,15 @@
       spawnBurst(LOGICAL_W * 0.5, 268, '#57e6ff', 18);
     }
 
-    // Exact state check for objective advancement + one-time credit guard
+    // Exact state check for objective advancement + one-time credit guard + HUD freeze
     const chutesBalanced = state.chuteAPos.state === 'completed' && state.chuteBPos.state === 'completed';
     if (state.level1Cleared && chutesBalanced && !state.level1Credited) {
       state.level1Credited = true;
       state.score += 250;
+      state.hudFrozen = true;
+      state.frozenScore = state.score;
+      state.frozenTime = state.elapsed;
+      state.frozenSplit = state.valveSplit;
       spawnBurst(LOGICAL_W * 0.5, 268, '#52f2b0', 26);
     }
 
