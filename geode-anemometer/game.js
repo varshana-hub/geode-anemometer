@@ -73,6 +73,9 @@
   };
 
   const BEST_KEY = 'geode_anemometer_best_v1';
+  const prefersReducedMotion =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const RESIST_STEP = 0.1;
   const RESIST_MIN = 0.2;
   const RESIST_MAX = 1.0;
@@ -84,8 +87,13 @@
     const next = Math.round(clamp(t.resistance + delta, RESIST_MIN, RESIST_MAX) * 100) / 100;
     if (next !== t.resistance) {
       t.resistance = next;
+      t.resistPulse = 1.0;
+      t.lastResistDelta = delta;
       state.selectedTower = t.id;
-      spawnBurst(t.x, t.y + t.radius + 44, delta > 0 ? '#ffbe5c' : '#57e6ff', 6);
+      spawnBurst(t.x, t.y + t.radius + 44, delta > 0 ? '#ffbe5c' : '#57e6ff', prefersReducedMotion ? 0 : 6);
+    } else {
+      // Distinct invalid-action cue when already at min (20%) or max (100%) resistance
+      t.invalidCue = 1.0;
     }
   }
 
@@ -261,6 +269,9 @@
       spinAngle: c.spinAngle,
       gauge: c.gauge,
       resistance: c.resistance,
+      resistPulse: 0,
+      lastResistDelta: 0,
+      invalidCue: 0,
       stun: 0,
       hitFlash: 0,
       reset: {
@@ -515,6 +526,8 @@
     for (const t of state.towers) {
       t.stun = Math.max(0, t.stun - dt);
       t.hitFlash = Math.max(0, t.hitFlash - dt * 2.5);
+      t.resistPulse = Math.max(0, (t.resistPulse || 0) - dt * 3.2);
+      t.invalidCue = Math.max(0, (t.invalidCue || 0) - dt * 3.5);
 
       const align = Math.cos(angleDiff(t.rotorAngle, state.windAngle));
       const capture = Math.max(0.08, (align + 1) * 0.5);
@@ -920,14 +933,27 @@
   function drawTower(t) {
     const isSelected = state.mode === 'playing' && t.state === 'selected';
     const isCompleted = state.mode === 'playing' && t.state === 'completed';
+    const invalidOffset = !prefersReducedMotion && t.invalidCue > 0
+      ? Math.sin(t.invalidCue * Math.PI * 6) * 4 * t.invalidCue
+      : 0;
     ctx.save();
-    ctx.translate(t.x, t.y);
+    // Visual-only horizontal cue; underlying collision shape (t.x, t.y, t.radius) stays aligned
+    ctx.translate(t.x + invalidOffset, t.y);
 
+    // Clear success outline (hexagonal halo aligned to quartz facet tower)
     if (isCompleted) {
-      ctx.strokeStyle = 'rgba(82, 242, 176, 0.85)';
-      ctx.lineWidth = 2.6;
+      const pulse = prefersReducedMotion ? 0 : Math.sin(state.time * 4) * 1.5;
+      ctx.strokeStyle = 'rgba(82, 242, 176, 0.92)';
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(0, 0, t.radius + 14, 0, Math.PI * 2);
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i - Math.PI / 6;
+        const px = Math.cos(a) * (t.radius + 11 + pulse);
+        const py = Math.sin(a) * (t.radius + 11 + pulse);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
       ctx.stroke();
     } else if (isSelected) {
       ctx.strokeStyle = 'rgba(87, 230, 255, 0.82)';
@@ -939,8 +965,31 @@
       ctx.setLineDash([]);
     }
 
-    ctx.fillStyle = t.hitFlash > 0 ? 'rgba(255, 93, 143, 0.5)' : isCompleted ? 'rgba(22, 56, 54, 0.92)' : 'rgba(38, 25, 74, 0.9)';
-    ctx.strokeStyle = t.stun > 0 ? '#ff5d8f' : isCompleted ? '#52f2b0' : isSelected ? '#57e6ff' : 'rgba(168, 130, 255, 0.65)';
+    // Animated ring tied to vane resistance adjustment
+    if (t.resistPulse > 0) {
+      const expand = prefersReducedMotion ? 4 : (1 - t.resistPulse) * 18;
+      ctx.strokeStyle = t.lastResistDelta > 0
+        ? `rgba(255, 190, 92, ${t.resistPulse * 0.85})`
+        : `rgba(87, 230, 255, ${t.resistPulse * 0.85})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, t.radius + 6 + expand, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Invalid-action crimson rim when hitting min/max resistance limit
+    ctx.fillStyle = t.hitFlash > 0 || t.invalidCue > 0.3
+      ? 'rgba(255, 93, 143, 0.48)'
+      : isCompleted
+        ? 'rgba(22, 56, 54, 0.92)'
+        : 'rgba(38, 25, 74, 0.9)';
+    ctx.strokeStyle = t.stun > 0 || t.invalidCue > 0
+      ? '#ff5d8f'
+      : isCompleted
+        ? '#52f2b0'
+        : isSelected
+          ? '#57e6ff'
+          : 'rgba(168, 130, 255, 0.65)';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
     for (let i = 0; i < 6; i++) {
