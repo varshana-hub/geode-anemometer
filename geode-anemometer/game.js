@@ -49,6 +49,8 @@
     shake: 0,
     flash: 0,
     shardSpawnTimer: 3.0,
+    introHintDone: false,
+    shardsActive: false,
     draggingTower: -1,
     draggingValve: false,
     keys: new Set(),
@@ -127,8 +129,8 @@
         by: ry + Math.sin(t + spread) * 76,
         cx: rx - Math.cos(t) * depth,
         cy: ry - Math.sin(t) * depth,
-        color: `hsla(${hue}, 62%, ${18 + (i % 4) * 5}%, 0.75)`,
-        edge: `hsla(${hue}, 82%, 68%, 0.28)`
+        color: `hsla(${hue}, 38%, ${11 + (i % 3) * 3}%, 0.68)`,
+        edge: `hsla(${hue}, 42%, 44%, 0.16)`
       });
     }
 
@@ -139,8 +141,8 @@
         y: Math.random() * LOGICAL_H,
         r: 1 + Math.random() * 1.9,
         speed: 14 + Math.random() * 26,
-        alpha: 0.22 + Math.random() * 0.42,
-        hue: Math.random() > 0.5 ? '#7cf0ff' : '#ffd289'
+        alpha: 0.12 + Math.random() * 0.22,
+        hue: Math.random() > 0.5 ? '#5b8ea8' : '#7b6fa8'
       });
     }
 
@@ -157,11 +159,10 @@
   }
 
   function layoutEntities() {
+    // Single-screen introductory two-node anemometer layout
     const coords = [
-      { x: 165, y: 175, label: 'I' },
-      { x: 355, y: 295, label: 'II' },
-      { x: 605, y: 295, label: 'III' },
-      { x: 795, y: 175, label: 'IV' }
+      { x: 290, y: 268, label: 'I' },
+      { x: 670, y: 268, label: 'II' }
     ];
 
     state.towers = coords.map((c, idx) => ({
@@ -169,12 +170,12 @@
       label: c.label,
       x: c.x,
       y: c.y,
-      rotorAngle: idx * 0.5 - 0.6,
+      rotorAngle: idx === 0 ? -1.15 : 0.22,
       spinAngle: Math.random() * Math.PI * 2,
-      gauge: 48 + (idx - 1.5) * 8,
+      gauge: idx === 0 ? 22 : 76,
       stun: 0,
       hitFlash: 0,
-      radius: 32
+      radius: 38
     }));
 
     state.valvePos = { x: 480, y: 424, r: 26 };
@@ -198,6 +199,8 @@
     state.shake = 0;
     state.flash = 0;
     state.shardSpawnTimer = 3.0;
+    state.introHintDone = false;
+    state.shardsActive = false;
     state.shards = [];
     state.particles = [];
     layoutEntities();
@@ -380,29 +383,30 @@
 
     state.harmonyRatio = clamp(1 - (maxG - minG) / 52, 0, 1);
 
+    // Mark the first-interaction hint done once the gauges are equalized (harmony >= 80%)
+    if (!state.introHintDone && state.harmonyRatio >= 0.8) {
+      state.introHintDone = true;
+      spawnBurst(LOGICAL_W * 0.5, 268, '#57e6ff', 18);
+    }
+
+    // Keep chutes gently balanced and non-lethal in the introductory layout
     const avgSupply = (totalGauge / state.towers.length) / 100;
-    const baseDrain = 11.2 + Math.min(6, state.elapsed * 0.045);
-    const inflowTotal = avgSupply * 28.5;
+    const baseDrain = 9.0;
+    const inflowTotal = avgSupply * 18.0;
 
-    state.chuteA = clamp(state.chuteA + (inflowTotal * (1 - state.valveSplit) - baseDrain) * dt, 0, 100);
-    state.chuteB = clamp(state.chuteB + (inflowTotal * state.valveSplit - baseDrain) * dt, 0, 100);
-
-    if (state.chuteA <= 0.1 || state.chuteA >= 99.9) {
-      damageHollow(state.chuteAPos.x + state.chuteAPos.w * 0.5, state.chuteAPos.y);
-      state.chuteA = 50;
-    }
-    if (state.chuteB <= 0.1 || state.chuteB >= 99.9) {
-      damageHollow(state.chuteBPos.x + state.chuteBPos.w * 0.5, state.chuteBPos.y);
-      state.chuteB = 50;
-    }
+    state.chuteA = clamp(state.chuteA + (inflowTotal * (1 - state.valveSplit) - baseDrain) * dt * 0.35, 18, 82);
+    state.chuteB = clamp(state.chuteB + (inflowTotal * state.valveSplit - baseDrain) * dt * 0.35, 18, 82);
 
     const chuteBalance = 1 - Math.abs(state.chuteA - state.chuteB) / 100;
     state.score += dt * 10 * (1 + state.harmonyRatio * 2.2 + chuteBalance * 1.1);
 
-    state.shardSpawnTimer -= dt;
-    if (state.shardSpawnTimer <= 0) {
-      spawnShard();
-      state.shardSpawnTimer = Math.max(1.55, 3.6 - state.elapsed * 0.025);
+    // Keep later hazards (resonant crystal shards) inactive in this introductory layout
+    if (state.shardsActive) {
+      state.shardSpawnTimer -= dt;
+      if (state.shardSpawnTimer <= 0) {
+        spawnShard();
+        state.shardSpawnTimer = Math.max(1.55, 3.6 - state.elapsed * 0.025);
+      }
     }
 
     for (let i = state.shards.length - 1; i >= 0; i--) {
@@ -466,15 +470,16 @@
   }
 
   function drawBackground() {
+    // Low-contrast deep obsidian/amethyst background so usable objects stand out clearly
     const grad = ctx.createRadialGradient(LOGICAL_W * 0.5, LOGICAL_H * 0.44, 30, LOGICAL_W * 0.5, LOGICAL_H * 0.5, 580);
-    grad.addColorStop(0, '#241748');
-    grad.addColorStop(0.55, '#120b26');
-    grad.addColorStop(1, '#080512');
+    grad.addColorStop(0, '#171029');
+    grad.addColorStop(0.55, '#0d081a');
+    grad.addColorStop(1, '#05030b');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
 
     ctx.save();
-    ctx.strokeStyle = 'rgba(130, 100, 220, 0.09)';
+    ctx.strokeStyle = 'rgba(130, 100, 220, 0.05)';
     ctx.lineWidth = 1;
     for (let r = 110; r < 520; r += 100) {
       ctx.beginPath();
@@ -781,6 +786,41 @@
     ctx.globalAlpha = 1;
   }
 
+  function drawIntroHint() {
+    if (state.mode !== 'playing' || state.introHintDone) return;
+    const t = state.towers[0];
+    if (!t) return;
+
+    const pulse = 0.72 + Math.sin(state.time * 4.2) * 0.28;
+    const bx = t.x;
+    const by = t.y - 78;
+
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 210, 137, ${pulse})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, t.radius + 18 + pulse * 4, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const text = 'Angle rotor to match Tower II';
+    ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+    const w = ctx.measureText(text).width + 22;
+    const h = 28;
+    ctx.fillStyle = 'rgba(14, 10, 28, 0.94)';
+    ctx.strokeStyle = '#ffd289';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(bx - w * 0.5, by - h * 0.5, w, h, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffe8b8';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, bx, by);
+    ctx.restore();
+  }
+
   function render() {
     ctx.save();
     if (state.shake > 0) {
@@ -798,6 +838,15 @@
     drawValve();
     drawShards();
     drawParticles();
+    drawIntroHint();
+
+    // Subtle status pill confirming later hazards are inactive in intro
+    ctx.save();
+    ctx.font = '600 10.5px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(184, 168, 222, 0.72)';
+    ctx.textAlign = 'right';
+    ctx.fillText('INTRO • RESONANT SHARDS INACTIVE', LOGICAL_W - 22, 24);
+    ctx.restore();
 
     if (state.flash > 0) {
       ctx.fillStyle = `rgba(255, 93, 143, ${state.flash * 0.35})`;
