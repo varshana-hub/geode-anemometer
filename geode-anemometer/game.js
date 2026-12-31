@@ -352,8 +352,15 @@
     gameoverOverlay.classList.remove('hidden');
   }
 
-  function endGame() {
-    showOutcome('gameover', 'Hollow Fractured', 'Run Failed', 'Hollow integrity depleted before the gauges were equalized.');
+  function endGame(reason = 'Hollow integrity depleted before the gauges were equalized.') {
+    if (state.mode !== 'playing') return;
+    state.hudFrozen = true;
+    state.frozenScore = state.score;
+    state.frozenTime = state.elapsed;
+    state.frozenSplit = state.valveSplit;
+    syncHud();
+    if (nextLevelBtn) nextLevelBtn.classList.add('hidden');
+    showOutcome('gameover', 'Hollow Fractured', 'Run Failed', reason);
   }
 
   function syncHud() {
@@ -421,13 +428,14 @@
     });
   }
 
-  function damageHollow(x, y) {
+  function damageHollow(x, y, reason = 'Resonant crystal shard shattered Hollow Integrity.') {
+    if (state.mode !== 'playing') return;
     state.integrity = Math.max(0, state.integrity - 1);
     state.shake = 12;
     state.flash = 0.42;
     spawnBurst(x, y, '#ff5d8f', 20);
     if (state.integrity <= 0) {
-      endGame();
+      endGame(reason);
     }
   }
 
@@ -566,9 +574,18 @@
       spawnBurst(LOGICAL_W * 0.5, 268, '#57e6ff', 18);
     }
 
-    // Exact state check for objective advancement + one-time credit guard + HUD freeze + win
+    // Final victory check: require every mandatory condition and guarantee only one result appears
     const chutesBalanced = state.chuteAPos.state === 'completed' && state.chuteBPos.state === 'completed';
-    if (state.level1Cleared && chutesBalanced && !state.level1Credited) {
+    const allMandatoryMet =
+      state.mode === 'playing' &&
+      state.integrity > 0 &&
+      state.allSpinning &&
+      state.spread <= 10 &&
+      state.level2ConstraintOk &&
+      chutesBalanced &&
+      !state.level1Credited;
+
+    if (allMandatoryMet) {
       state.level1Credited = true;
       state.score += 250;
       state.hudFrozen = true;
@@ -580,9 +597,9 @@
       if (state.level === 1 && nextLevelBtn) nextLevelBtn.classList.remove('hidden');
       showOutcome(
         'won',
-        state.level === 1 ? 'Level 1 Complete' : 'Level 2 Finale Cleared',
+        state.level === 1 ? 'Level 1 Complete' : 'Final Victory',
         state.level === 1 ? 'Gauges Equalized' : 'Hollow Mastered',
-        `All ${state.towers.length} towers stayed spinning and matched within Δ${Math.round(state.spread)}% with balanced chutes.`
+        `All ${state.towers.length} towers stayed spinning (Δ${Math.round(state.spread)}%), resistances balanced (ΔR ${state.resistanceSpread}%), and both chutes stabilized.`
       );
       return;
     }
@@ -598,12 +615,18 @@
     state.chuteB = clamp(state.chuteB + (inflowTotal * state.valveSplit - baseDrain) * dt * rate, cfg.chuteLethal ? 0 : 18, cfg.chuteLethal ? 100 : 82);
 
     if (cfg.chuteLethal) {
-      if (state.chuteA <= 0.1 || state.chuteA >= 99.9) {
-        damageHollow(state.chuteAPos.x + state.chuteAPos.w * 0.5, state.chuteAPos.y);
+      if (state.chuteA <= 0.1) {
+        damageHollow(state.chuteAPos.x + state.chuteAPos.w * 0.5, state.chuteAPos.y, 'Amber chute starved (0%) and fractured the hollow.');
+        state.chuteA = 50;
+      } else if (state.chuteA >= 99.9) {
+        damageHollow(state.chuteAPos.x + state.chuteAPos.w * 0.5, state.chuteAPos.y, 'Amber chute overflowed (100%) and fractured the hollow.');
         state.chuteA = 50;
       }
-      if (state.chuteB <= 0.1 || state.chuteB >= 99.9) {
-        damageHollow(state.chuteBPos.x + state.chuteBPos.w * 0.5, state.chuteBPos.y);
+      if (state.chuteB <= 0.1) {
+        damageHollow(state.chuteBPos.x + state.chuteBPos.w * 0.5, state.chuteBPos.y, 'Cyan chute starved (0%) and fractured the hollow.');
+        state.chuteB = 50;
+      } else if (state.chuteB >= 99.9) {
+        damageHollow(state.chuteBPos.x + state.chuteBPos.w * 0.5, state.chuteBPos.y, 'Cyan chute overflowed (100%) and fractured the hollow.');
         state.chuteB = 50;
       }
     }
