@@ -55,6 +55,14 @@
       badge: 'LEVEL 2 • HIGH-PRESSURE FINALE • SHARDS ACTIVE',
       shardsActive: true,
       chuteLethal: true,
+      maxResistanceSpread: 0.3,
+      surgeRecoverySec: 4.8,
+      surgeWarningSec: 2.2,
+      surgeActiveSec: 3.0,
+      surgeSpawnInterval: 1.05,
+      chuteBaseDrain: 10.6,
+      chuteRate: 0.78,
+      windShiftSec: 4.5,
       towers: [
         { x: 165, y: 185, label: 'I', rotorAngle: -0.95, gauge: 30, spinAngle: 0.1, resistance: 0.6 },
         { x: 355, y: 305, label: 'II', rotorAngle: 0.35, gauge: 74, spinAngle: 0.7, resistance: 0.6 },
@@ -296,8 +304,8 @@
     state.flash = 0;
     state.shardSpawnTimer = 2.4;
     state.surgePhase = state.level === 2 ? 'recovery' : 'idle';
-    state.surgeTimer = 4.5;
-    state.surgeBurstTimer = 0.9;
+    state.surgeTimer = cfg.surgeRecoverySec || 4.5;
+    state.surgeBurstTimer = cfg.surgeSpawnInterval || 1.05;
     state.introHintDone = state.level === 2;
     state.shardsActive = cfg.shardsActive;
     state.shards = [];
@@ -579,12 +587,12 @@
       return;
     }
 
-    // Chutes respond faster and become lethal in Level 2
+    // Chutes respond faster and become lethal in Level 2 using config limits
     const cfg = LEVEL_CONFIGS[state.level] || LEVEL_CONFIGS[1];
     const avgSupply = (totalGauge / state.towers.length) / 100;
-    const baseDrain = cfg.chuteLethal ? 11.2 : 9.0;
+    const baseDrain = cfg.chuteBaseDrain || 9.0;
     const inflowTotal = avgSupply * (cfg.chuteLethal ? 26.0 : 18.0);
-    const rate = cfg.chuteLethal ? 0.85 : 0.35;
+    const rate = cfg.chuteRate || 0.35;
 
     state.chuteA = clamp(state.chuteA + (inflowTotal * (1 - state.valveSplit) - baseDrain) * dt * rate, cfg.chuteLethal ? 0 : 18, cfg.chuteLethal ? 100 : 82);
     state.chuteB = clamp(state.chuteB + (inflowTotal * state.valveSplit - baseDrain) * dt * rate, cfg.chuteLethal ? 0 : 18, cfg.chuteLethal ? 100 : 82);
@@ -609,20 +617,20 @@
       state.surgeTimer -= dt;
       if (state.surgePhase === 'recovery' && state.surgeTimer <= 0) {
         state.surgePhase = 'warning';
-        state.surgeTimer = 2.2;
+        state.surgeTimer = cfg.surgeWarningSec || 2.2;
       } else if (state.surgePhase === 'warning' && state.surgeTimer <= 0) {
         state.surgePhase = 'active';
-        state.surgeTimer = 3.2;
+        state.surgeTimer = cfg.surgeActiveSec || 3.0;
         state.surgeBurstTimer = 0.1;
       } else if (state.surgePhase === 'active') {
         state.surgeBurstTimer -= dt;
         if (state.surgeBurstTimer <= 0) {
           spawnShard();
-          state.surgeBurstTimer = 0.9;
+          state.surgeBurstTimer = cfg.surgeSpawnInterval || 1.05;
         }
         if (state.surgeTimer <= 0) {
           state.surgePhase = 'recovery';
-          state.surgeTimer = 4.5;
+          state.surgeTimer = cfg.surgeRecoverySec || 4.8;
         }
       }
 
