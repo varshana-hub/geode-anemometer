@@ -14,7 +14,6 @@
   const timeVal = document.getElementById('time-val');
   const balanceVal = document.getElementById('balance-val');
   const integrityVal = document.getElementById('integrity-val');
-  const pointerReadout = document.getElementById('pointer-readout');
 
   const titleOverlay = document.getElementById('title-overlay');
   const gameoverOverlay = document.getElementById('gameover-overlay');
@@ -877,8 +876,6 @@
       ctx.fill();
     }
     ctx.globalAlpha = 1;
-
-    drawCornerBrackets();
   }
 
   function drawWindCompass() {
@@ -1340,7 +1337,6 @@
 
   canvas.addEventListener('pointermove', (e) => {
     const p = getPointerPos(e);
-    pointerReadout.textContent = `${Math.round(p.x)}, ${Math.round(p.y)} / 960×540`;
 
     if (state.mode !== 'playing') return;
     if (state.draggingTower >= 0) {
