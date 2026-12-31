@@ -127,6 +127,9 @@
     shake: 0,
     flash: 0,
     shardSpawnTimer: 3.0,
+    surgePhase: 'idle', // 'idle' | 'recovery' | 'warning' | 'active'
+    surgeTimer: 4.5,
+    surgeBurstTimer: 0.9,
     introHintDone: false,
     shardsActive: false,
     draggingTower: -1,
@@ -292,6 +295,9 @@
     state.shake = 0;
     state.flash = 0;
     state.shardSpawnTimer = 2.4;
+    state.surgePhase = state.level === 2 ? 'recovery' : 'idle';
+    state.surgeTimer = 4.5;
+    state.surgeBurstTimer = 0.9;
     state.introHintDone = state.level === 2;
     state.shardsActive = cfg.shardsActive;
     state.shards = [];
@@ -597,12 +603,35 @@
     const chuteBalance = 1 - Math.abs(state.chuteA - state.chuteB) / 100;
     state.score += dt * 10 * (1 + state.harmonyRatio * 2.2 + chuteBalance * 1.1);
 
-    // Keep later hazards (resonant crystal shards) inactive in this introductory layout
+    // Keep later hazards (resonant crystal shards) inactive in Level 1.
+    // In Level 2, drive the Resonant Shard Surge cycle: recovery -> warning -> active -> recovery.
     if (state.shardsActive) {
-      state.shardSpawnTimer -= dt;
-      if (state.shardSpawnTimer <= 0) {
-        spawnShard();
-        state.shardSpawnTimer = Math.max(1.55, 3.6 - state.elapsed * 0.025);
+      state.surgeTimer -= dt;
+      if (state.surgePhase === 'recovery' && state.surgeTimer <= 0) {
+        state.surgePhase = 'warning';
+        state.surgeTimer = 2.2;
+      } else if (state.surgePhase === 'warning' && state.surgeTimer <= 0) {
+        state.surgePhase = 'active';
+        state.surgeTimer = 3.2;
+        state.surgeBurstTimer = 0.1;
+      } else if (state.surgePhase === 'active') {
+        state.surgeBurstTimer -= dt;
+        if (state.surgeBurstTimer <= 0) {
+          spawnShard();
+          state.surgeBurstTimer = 0.9;
+        }
+        if (state.surgeTimer <= 0) {
+          state.surgePhase = 'recovery';
+          state.surgeTimer = 4.5;
+        }
+      }
+
+      if (state.surgePhase !== 'active') {
+        state.shardSpawnTimer -= dt;
+        if (state.shardSpawnTimer <= 0) {
+          spawnShard();
+          state.shardSpawnTimer = Math.max(1.8, 3.6 - state.elapsed * 0.025);
+        }
       }
     }
 
@@ -1096,6 +1125,36 @@
     const lvlCfg = LEVEL_CONFIGS[state.level] || LEVEL_CONFIGS[1];
     ctx.fillText(lvlCfg.badge, LOGICAL_W - 22, 24);
     ctx.restore();
+
+    // Level 2 Resonant Shard Surge visual warning, active glow, and recovery badge
+    if (state.level === 2 && state.mode === 'playing' && state.surgePhase !== 'idle') {
+      ctx.save();
+      if (state.surgePhase === 'warning') {
+        const pulse = 0.35 + Math.abs(Math.sin(state.time * 8)) * 0.45;
+        ctx.strokeStyle = `rgba(255, 190, 92, ${pulse})`;
+        ctx.lineWidth = 6;
+        ctx.strokeRect(3, 3, LOGICAL_W - 6, LOGICAL_H - 6);
+        ctx.fillStyle = '#ffbe5c';
+        ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`⚠ RESONANT SURGE INCOMING (${state.surgeTimer.toFixed(1)}s)`, LOGICAL_W * 0.5, 24);
+      } else if (state.surgePhase === 'active') {
+        const pulse = 0.45 + Math.abs(Math.sin(state.time * 12)) * 0.4;
+        ctx.strokeStyle = `rgba(255, 93, 143, ${pulse})`;
+        ctx.lineWidth = 8;
+        ctx.strokeRect(4, 4, LOGICAL_W - 8, LOGICAL_H - 8);
+        ctx.fillStyle = '#ff5d8f';
+        ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`⚡ SURGE ACTIVE (${state.surgeTimer.toFixed(1)}s) — DEFLECT OR CLICK SHARDS`, LOGICAL_W * 0.5, 24);
+      } else {
+        ctx.fillStyle = 'rgba(87, 230, 255, 0.72)';
+        ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`RECOVERY WINDOW (${state.surgeTimer.toFixed(1)}s)`, LOGICAL_W * 0.5, 24);
+      }
+      ctx.restore();
+    }
 
     if (state.flash > 0) {
       ctx.fillStyle = `rgba(255, 93, 143, ${state.flash * 0.35})`;
